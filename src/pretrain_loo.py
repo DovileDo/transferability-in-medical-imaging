@@ -87,6 +87,12 @@ Resumable: a checkpoint is written every epoch and picked up on restart.
 
     python src/pretrain_loo.py --target dermamnist --out models/loo_resnet50
     python src/pretrain_loo.py --only dermamnist --out models/single_resnet50
+    python src/pretrain_loo.py --self dermamnist --out models/self_resnet50
+
+Self mode (--self T) trains a self-source: the single-dataset recipe, but on exactly the
+images the benchmark fine-tunes T on (its frozen training split) and validated on T's
+fine-tuning validation split. It adds no information beyond the fine-tuning data, so a
+transferability measure should not rank it first.
 """
 
 import argparse
@@ -370,6 +376,9 @@ def main(argv=None):
     which = ap.add_mutually_exclusive_group(required=True)
     which.add_argument('--target', help='the MedMNIST dataset held out of the pool')
     which.add_argument('--only', help='train on this one MedMNIST dataset alone')
+    which.add_argument('--self', dest='self_target',
+                       help="train on exactly this target's fine-tuning images (the frozen "
+                            "training split the benchmark fine-tunes on) -- a self-source")
     ap.add_argument('--out', default='models/loo_resnet50')
     ap.add_argument('--data', default=os.environ.get('MEDMNIST_ROOT',
                                                      os.path.expanduser('~/.medmnist')))
@@ -396,6 +405,11 @@ def main(argv=None):
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
+    # a self-source is a single-dataset run in every respect except its data: the target's
+    # own fine-tuning images and fine-tuning validation split, not its full MedMNIST splits
+    self_mode = args.self_target is not None
+    if self_mode:
+        args.only = args.self_target
     if args.only:
         name, datasets = args.only, [args.only]
         n_out = len(INFO[args.only]['label'])
@@ -416,9 +430,17 @@ def main(argv=None):
     # Data first, and the worker processes started before anything touches CUDA: they are
     # forked, so the pool's arrays are shared copy-on-write rather than duplicated per
     # worker, and no child inherits a CUDA context.
-    train = Pool(load_pool(datasets, args.data, 'train'),
-                 [train_transform(d, args.crop_scale) for d in datasets])
-    val = Pool(load_pool(datasets, args.data, 'val'))
+    if self_mode:
+        import splits
+        tr_x, tr_y, _ = splits.load_train(name, verbose=False)
+        va_x, va_y, _ = splits.load_val(name, verbose=False)
+        print(f'  self-source: {len(tr_x)} fine-tuning images, {len(va_x)} validation', flush=True)
+        train = Pool([(tr_x, tr_y)], [train_transform(name, args.crop_scale)])
+        val = Pool([(va_x, va_y)])
+    else:
+        train = Pool(load_pool(datasets, args.data, 'train'),
+                     [train_transform(d, args.crop_scale) for d in datasets])
+        val = Pool(load_pool(datasets, args.data, 'val'))
     if args.batch_size is None:
         if args.only:
             b = 2 ** int(round(math.log2(max(1, len(train) / 8))))
@@ -545,7 +567,8 @@ def main(argv=None):
         torch.save(ema.model.state_dict(), best_path)
         torch.save(model.state_dict(), os.path.join(args.out, f'{name}_raw.pt'))
     with open(os.path.join(args.out, f'{name}.json'), 'w') as f:
-        json.dump({'mode': 'single' if args.only else 'leave-target-out', 'name': name,
+        json.dump({'mode': ('self' if self_mode else 'single') if args.only else 'leave-target-out',
+                   'name': name,
                    'pool': datasets, 'n_classes': n_out,
                    'best_val_auc': best if args.only else None,
                    'layout': {d: layout[d] for d in datasets}, 'args': vars(args)}, f, indent=1)

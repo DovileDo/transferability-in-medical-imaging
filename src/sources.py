@@ -79,7 +79,15 @@ def to_train(target):
     return [s for s in for_target(target) if s not in REUSED]
 
 
+#: a self-source: trained on exactly the target's fine-tuning images (src/pretrain_loo.py
+#: --self). Not one of SOURCES -- it is not part of the benchmark, only of the self-source
+#: check -- but it loads like any other source.
+SELF = 'self'
+
+
 def n_source_classes(source, target):
+    if source == SELF:
+        return len(INFO[target]['label'])
     if source == 'radimagenet':
         return 165
     if source == 'medmnist':
@@ -133,6 +141,8 @@ def checkpoint_path(source, target):
         return os.path.join(root(), 'radimagenet', 'resnet50_torch.pt')
     if source == 'medmnist':
         return os.path.join(root(), 'loo_resnet50', f'{target}.pt')
+    if source == SELF:
+        return os.path.join(root(), 'self_resnet50', f'{target}.pt')
     return os.path.join(root(), 'single_resnet50', f'{source}.pt')
 
 
