@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=self50
-#SBATCH --partition=acltr
+#SBATCH --partition=purrlab_students
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
