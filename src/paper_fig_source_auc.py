@@ -5,8 +5,9 @@ redrawn from the ResNet-50 dataset-transfer benchmark: top-5 ground truth
 (hpo_paper_tables.ground_truth('results', 'top5')['dataset']).
 
 Layout follows finetuned_AUCs.ipynb (cell 9): targets as columns, sorted by size; sources as
-rows, sorted by size; tab20b colours; the same x-ranges per target; the grey line just right
-of the best source on each target, at the original offsets (OFFSET); LaTeX Computer Modern
+rows, sorted by size; tab20b colours; the grey line just right of the best source on each
+target, 7% of the axis span past it, as in the original. The x-ranges (XLIM) are fitted to
+each target's spread, since the original fixed ranges flatten the ResNet-50 results; LaTeX Computer Modern
 Sans text, which is what the original PDF embeds (CMSS10/12). Without a `latex` on PATH (or in
 ~/texlive) the text falls back to matplotlib's own font. The source equal to the target is
 empty, as before.
@@ -34,10 +35,11 @@ SOURCES = ['breast', 'retina', 'pneumonia', 'derma', 'blood', 'organc', 'organs'
            'chest', 'path', 'oct', 'tissue', 'medmnist', 'imagenet', 'radimagenet']
 LABELS = ['Breast', 'Retina', 'Pneumonia', 'Derma', 'Blood', 'OrganC', 'OrganS', 'OrganA',
           'Chest', 'Path', 'OCT', 'Tissue', 'MedMNIST', 'ImageNet', 'RadImageNet']
-XLIM = {'Blood': 0.95, 'OrganC': 0.95, 'OrganA': 0.95, 'OrganS': 0.9, 'Path': 0.9,
-        'Derma': 0.75, 'Pneumonia': 0.75, 'OCT': 0.75, 'Tissue': 0.75,
-        'Breast': 0.5, 'Retina': 0.5}
-OFFSET = {0.95: 0.004, 0.9: 0.008, 0.75: 0.02, 0.5: 0.03}
+XLIM = {'Breast': (0.84, 0.88), 'Retina': (0.70, 0.90), 'Pneumonia': (0.90, 0.98),
+        'Derma': (0.85, 0.93), 'Blood': (0.996, 1.0), 'OrganC': (0.985, 0.995),
+        'OrganS': (0.962, 0.970), 'OrganA': (0.990, 0.996), 'Path': (0.95, 0.99),
+        'OCT': (0.91, 0.97), 'Tissue': (0.83, 0.85)}
+OFFSET = 0.07                       # grey line: this fraction of the axis span past the best
 
 
 def mnist(name):
@@ -66,12 +68,12 @@ def main():
         for i, v in enumerate(col):
             if v == v:
                 ax.scatter(v, i, s=64, color=colors[i], edgecolor='w', linewidth=1, zorder=3)
-        lo = XLIM[title]
-        ax.axvline(col.max() + OFFSET[lo], color='grey', ls=':', lw=0.8)
-        ax.set_xlim(lo, 1.01)
-        ticks = [0.5, 0.75, 1] if lo == 0.5 else [lo, 1]
-        ax.set_xticks(ticks)
-        ax.set_xticklabels([f'{v:g}' for v in ticks])
+        lo, hi = XLIM[title]
+        assert lo < col.min() and col.max() + OFFSET * (hi - lo) < hi, title
+        ax.axvline(col.max() + OFFSET * (hi - lo), color='grey', ls=':', lw=0.8)
+        ax.set_xlim(lo - 0.05 * (hi - lo), hi)
+        ax.set_xticks([lo, hi])
+        ax.set_xticklabels([f'{v:g}' for v in (lo, hi)], fontsize=9)
         ax.set_title(title)
         ax.xaxis.grid(False)
         ax.yaxis.grid(True)
