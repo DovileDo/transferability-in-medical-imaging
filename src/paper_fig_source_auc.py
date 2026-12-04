@@ -6,8 +6,8 @@ redrawn from the ResNet-50 dataset-transfer benchmark: top-5 ground truth
 
 Layout follows finetuned_AUCs.ipynb (cell 9): targets as columns, sorted by size; sources as
 rows, sorted by size; tab20b colours; the grey line just right of the best source on each
-target, 7% of the axis span past it, as in the original. The x-ranges (XLIM) are fitted to
-each target's spread, since the original fixed ranges flatten the ResNet-50 results; LaTeX Computer Modern
+target, 7% of the axis span past it, as in the original. Each x-axis runs from the target's
+lowest AUC rounded down to 0.05 (STEP) up to 1; LaTeX Computer Modern
 Sans text, which is what the original PDF embeds (CMSS10/12). Without a `latex` on PATH (or in
 ~/texlive) the text falls back to matplotlib's own font. The source equal to the target is
 empty, as before.
@@ -15,6 +15,7 @@ empty, as before.
     python src/paper_fig_source_auc.py            # -> results/fine_tune_AUC_sources.{pdf,png}
 """
 import glob
+import math
 import os
 import shutil
 import sys
@@ -35,10 +36,7 @@ SOURCES = ['breast', 'retina', 'pneumonia', 'derma', 'blood', 'organc', 'organs'
            'chest', 'path', 'oct', 'tissue', 'medmnist', 'imagenet', 'radimagenet']
 LABELS = ['Breast', 'Retina', 'Pneumonia', 'Derma', 'Blood', 'OrganC', 'OrganS', 'OrganA',
           'Chest', 'Path', 'OCT', 'Tissue', 'MedMNIST', 'ImageNet', 'RadImageNet']
-XLIM = {'Breast': (0.84, 0.88), 'Retina': (0.70, 0.90), 'Pneumonia': (0.90, 0.98),
-        'Derma': (0.85, 0.93), 'Blood': (0.996, 1.0), 'OrganC': (0.985, 0.995),
-        'OrganS': (0.962, 0.970), 'OrganA': (0.990, 0.996), 'Path': (0.95, 0.99),
-        'OCT': (0.91, 0.97), 'Tissue': (0.83, 0.85)}
+STEP = 0.05                         # x-axis starts at the lowest AUC rounded down to this
 OFFSET = 0.07                       # grey line: this fraction of the axis span past the best
 
 
@@ -68,16 +66,16 @@ def main():
         for i, v in enumerate(col):
             if v == v:
                 ax.scatter(v, i, s=64, color=colors[i], edgecolor='w', linewidth=1, zorder=3)
-        lo, hi = XLIM[title]
-        assert lo < col.min() and col.max() + OFFSET * (hi - lo) < hi, title
+        lo, hi = round(math.floor(col.min() / STEP) * STEP, 2), 1.0
         ax.axvline(col.max() + OFFSET * (hi - lo), color='grey', ls=':', lw=0.8)
-        ax.set_xlim(lo - 0.05 * (hi - lo), hi)
+        ax.set_xlim(lo - 0.05 * (hi - lo), hi + 0.05 * (hi - lo))
         ax.set_xticks([lo, hi])
         ax.set_xticklabels([f'{v:g}' for v in (lo, hi)], fontsize=9)
         ax.set_title(title)
         ax.xaxis.grid(False)
         ax.yaxis.grid(True)
         ax.set_ylim(len(SOURCES) - 0.5, -0.5)
+        sns.despine(ax=ax)
         if title == 'OrganC':
             ax.set_xlabel('AUC')
     axes[0].set_yticks(y)
